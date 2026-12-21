@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/hop-core", "crates/hop-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+# internal
+hop-core = { path = "crates/hop-core" }
+
+# external
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["formatting", "parsing", "serde-well-known"] }
+fs2 = "0.4"
+thiserror = "2"
+anyhow = "1"
+
+# dev
+tempfile = "3"
+assert_cmd = "2"
+predicates = "3"
