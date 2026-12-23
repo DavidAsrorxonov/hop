@@ -1,11 +1,16 @@
 mod commands;
+mod shell;
 
+use std::env;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser, Subcommand};
 use hop_core::error::{HopError, Result};
 use hop_core::name;
 use hop_core::store::StoreFile;
+
+use shell::Shell;
 
 #[derive(Parser)]
 #[command(
@@ -51,6 +56,11 @@ enum Cmd {
     Path { name: String },
     /// Same as `path`; used by the shell wrapper
     Go { name: String },
+    /// Print shell integration (wrapper + completion) for zsh or bash
+    Init {
+        /// Target shell (default: detected from $SHELL)
+        shell: Option<Shell>,
+    },
 }
 
 /// clap `value_parser`: invalid names become usage errors (exit code 2).
@@ -60,7 +70,26 @@ fn parse_name(input: &str) -> std::result::Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Print the integration snippet, or exit 2 if the shell can't be determined.
+fn init(shell: Option<Shell>) {
+    let shell = shell.or_else(|| Shell::detect(env::var("SHELL").ok().as_deref()));
+    match shell {
+        Some(shell) => print!("{}", shell.script()),
+        None => Cli::command()
+            .error(
+                ErrorKind::MissingRequiredArgument,
+                "could not detect your shell from $SHELL; run `hop init zsh` or `hop init bash`",
+            )
+            .exit(),
+    }
+}
+
 fn run(cli: Cli) -> Result<()> {
+    if let Cmd::Init { shell } = cli.command {
+        init(shell);
+        return Ok(());
+    }
+
     let store = StoreFile::from_env()?;
     match cli.command {
         Cmd::Add {
@@ -72,6 +101,7 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Rm { name } => commands::rm::run(&store, &name),
         Cmd::List { all, names } => commands::list::run(&store, all, names),
         Cmd::Path { name } | Cmd::Go { name } => commands::path::run(&store, &name),
+        Cmd::Init { .. } => unreachable!("handled above"),
     }
 }
 
