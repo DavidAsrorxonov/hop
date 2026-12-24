@@ -51,11 +51,33 @@ enum Cmd {
         /// Print names only, one per line
         #[arg(long)]
         names: bool,
+        /// Print a JSON array instead of a table
+        #[arg(long, conflicts_with = "names")]
+        json: bool,
+        /// Only bookmarks that have this tag
+        #[arg(long)]
+        tag: Option<String>,
     },
     /// Print the directory a bookmark points to
     Path { name: String },
     /// Same as `path`; used by the shell wrapper
     Go { name: String },
+    /// Add tags to a bookmark
+    Tag {
+        name: String,
+        #[arg(required = true, value_parser = parse_tag)]
+        tags: Vec<String>,
+    },
+    /// Remove tags from a bookmark
+    Untag {
+        name: String,
+        #[arg(required = true)]
+        tags: Vec<String>,
+    },
+    /// Hide a bookmark from `list` (exact name still jumps to it)
+    Archive { name: String },
+    /// Make an archived bookmark active again
+    Unarchive { name: String },
     /// Print shell integration (wrapper + completion) for zsh or bash
     Init {
         /// Target shell (default: detected from $SHELL)
@@ -66,6 +88,13 @@ enum Cmd {
 /// clap `value_parser`: invalid names become usage errors (exit code 2).
 fn parse_name(input: &str) -> std::result::Result<String, String> {
     name::validate(input)
+        .map(|_| input.to_string())
+        .map_err(|e| e.to_string())
+}
+
+/// Same for tags (reserved words are fine as tags).
+fn parse_tag(input: &str) -> std::result::Result<String, String> {
+    name::validate_tag(input)
         .map(|_| input.to_string())
         .map_err(|e| e.to_string())
 }
@@ -99,8 +128,17 @@ fn run(cli: Cli) -> Result<()> {
             keep_symlinks,
         } => commands::add::run(&store, &name, &path, force, keep_symlinks),
         Cmd::Rm { name } => commands::rm::run(&store, &name),
-        Cmd::List { all, names } => commands::list::run(&store, all, names),
+        Cmd::List {
+            all,
+            names,
+            json,
+            tag,
+        } => commands::list::run(&store, all, names, json, tag.as_deref()),
         Cmd::Path { name } | Cmd::Go { name } => commands::path::run(&store, &name),
+        Cmd::Tag { name, tags } => commands::tag::add(&store, &name, &tags),
+        Cmd::Untag { name, tags } => commands::tag::remove(&store, &name, &tags),
+        Cmd::Archive { name } => commands::archive::set(&store, &name, true),
+        Cmd::Unarchive { name } => commands::archive::set(&store, &name, false),
         Cmd::Init { .. } => unreachable!("handled above"),
     }
 }

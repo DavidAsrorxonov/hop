@@ -239,3 +239,163 @@ fn version_flag_works() {
         .success()
         .stdout(predicate::str::starts_with("hop "));
 }
+
+#[test]
+fn tag_adds_sorted_deduplicated_tags() {
+    let env = setup();
+    hop(&env).args(["add", "a", "proj"]).assert().success();
+    hop(&env)
+        .args(["tag", "a", "beta", "alpha", "beta"])
+        .assert()
+        .success()
+        .stdout("Tags for 'a': alpha, beta\n");
+    hop(&env)
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("#alpha #beta"));
+}
+
+#[test]
+fn untag_removes_tags() {
+    let env = setup();
+    hop(&env).args(["add", "a", "proj"]).assert().success();
+    hop(&env)
+        .args(["tag", "a", "alpha", "beta"])
+        .assert()
+        .success();
+    hop(&env)
+        .args(["untag", "a", "alpha", "missing"])
+        .assert()
+        .success()
+        .stdout("Tags for 'a': beta\n");
+    hop(&env)
+        .args(["untag", "a", "beta"])
+        .assert()
+        .success()
+        .stdout("Tags for 'a': (none)\n");
+}
+
+#[test]
+fn tag_validates_input_and_requires_exact_name() {
+    let env = setup();
+    hop(&env)
+        .args(["add", "term2026-a", "proj"])
+        .assert()
+        .success();
+
+    // A prefix is not enough for mutating commands.
+    hop(&env).args(["tag", "term2026", "x"]).assert().code(3);
+    hop(&env)
+        .args(["tag", "term2026-a", "Beta"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("lowercase"));
+    // No tags given.
+    hop(&env).args(["tag", "term2026-a"]).assert().code(2);
+}
+
+#[test]
+fn archive_hides_bookmark_but_exact_name_still_jumps() {
+    let env = setup();
+    hop(&env).args(["add", "keep", "proj"]).assert().success();
+    hop(&env)
+        .args(["add", "old-proj", "proj"])
+        .assert()
+        .success();
+    hop(&env)
+        .args(["archive", "old-proj"])
+        .assert()
+        .success()
+        .stdout("Archived 'old-proj'\n");
+
+    hop(&env)
+        .args(["list", "--names"])
+        .assert()
+        .success()
+        .stdout("keep\n");
+    hop(&env)
+        .args(["list", "--all", "--names"])
+        .assert()
+        .success()
+        .stdout("keep\nold-proj\n");
+    hop(&env)
+        .args(["list", "--all"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("[archived]"));
+
+    hop(&env).args(["path", "old-proj"]).assert().success();
+    hop(&env).args(["path", "old"]).assert().code(3);
+
+    hop(&env).args(["unarchive", "old-proj"]).assert().success();
+    hop(&env)
+        .args(["list", "--names"])
+        .assert()
+        .success()
+        .stdout("keep\nold-proj\n");
+}
+
+#[test]
+fn archive_requires_exact_name() {
+    let env = setup();
+    hop(&env).args(["add", "keep", "proj"]).assert().success();
+    hop(&env).args(["archive", "ke"]).assert().code(3);
+    hop(&env).args(["archive", "nothing"]).assert().code(3);
+    hop(&env).args(["unarchive", "nothing"]).assert().code(3);
+}
+
+#[test]
+fn list_filters_by_tag() {
+    let env = setup();
+    hop(&env).args(["add", "a", "proj"]).assert().success();
+    hop(&env).args(["add", "b", "proj"]).assert().success();
+    hop(&env).args(["tag", "a", "work"]).assert().success();
+    hop(&env).args(["tag", "b", "home"]).assert().success();
+
+    hop(&env)
+        .args(["list", "--names", "--tag", "work"])
+        .assert()
+        .success()
+        .stdout("a\n");
+    hop(&env)
+        .args(["list", "--names", "--tag", "nope"])
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+}
+
+#[test]
+fn list_json_is_valid_and_complete() {
+    let env = setup();
+    hop(&env)
+        .args(["list", "--json"])
+        .assert()
+        .success()
+        .stdout("[]\n");
+
+    hop(&env).args(["add", "a", "proj"]).assert().success();
+    hop(&env).args(["tag", "a", "work"]).assert().success();
+    let out = hop(&env)
+        .args(["list", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+
+    assert_eq!(value.as_array().unwrap().len(), 1);
+    let item = &value[0];
+    assert_eq!(item["name"], "a");
+    assert_eq!(item["path"], canon(&env, "proj"));
+    assert_eq!(item["tags"][0], "work");
+    assert_eq!(item["archived"], false);
+    assert!(item["last_used_at"].is_null());
+    assert!(item["created_at"].as_str().unwrap().ends_with('Z'));
+
+    hop(&env)
+        .args(["list", "--json", "--names"])
+        .assert()
+        .code(2);
+}

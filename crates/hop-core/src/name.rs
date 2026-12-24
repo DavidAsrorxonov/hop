@@ -1,4 +1,4 @@
-//! Bookmark name validation (spec §5.1).
+//! Bookmark name validation
 
 use thiserror::Error;
 
@@ -49,21 +49,22 @@ pub fn is_reserved(name: &str) -> bool {
     RESERVED.contains(&name)
 }
 
-pub fn validate(name: &str) -> Result<(), NameError> {
-    if name.is_empty() {
+/// this is a shared functions that validates for name and tags.
+fn check(input: &str, reject_reserved: bool) -> Result<(), NameError> {
+    if input.is_empty() {
         return Err(NameError::Empty);
     }
-    if name.len() > MAX_LEN {
-        return Err(NameError::TooLong { len: name.len() });
+    if input.len() > MAX_LEN {
+        return Err(NameError::TooLong { len: input.len() });
     }
 
-    let lower = name.to_ascii_lowercase();
-    if lower != name {
-        validate(&lower)?;
+    let lower = input.to_ascii_lowercase();
+    if lower != input {
+        check(&lower, reject_reserved)?;
         return Err(NameError::Uppercase { suggestion: lower });
     }
 
-    for (i, c) in name.chars().enumerate() {
+    for (i, c) in input.chars().enumerate() {
         let ok =
             c.is_ascii_lowercase() || c.is_ascii_digit() || (i > 0 && matches!(c, '.' | '_' | '-'));
         if !ok {
@@ -75,10 +76,19 @@ pub fn validate(name: &str) -> Result<(), NameError> {
         }
     }
 
-    if is_reserved(name) {
-        return Err(NameError::Reserved(name.to_string()));
+    if reject_reserved && is_reserved(input) {
+        return Err(NameError::Reserved(input.to_string()));
     }
     Ok(())
+}
+
+pub fn validate(name: &str) -> Result<(), NameError> {
+    check(name, true)
+}
+
+pub fn validate_tag(tag: &str) -> Result<(), NameError> {
+    // for tags it is ok to have reserved words
+    check(tag, false)
 }
 
 #[cfg(test)]
@@ -142,5 +152,34 @@ mod tests {
                 "{r} should be reserved"
             );
         }
+    }
+
+    #[test]
+    fn tags_follow_name_rules_but_may_be_reserved_words() {
+        assert_eq!(validate_tag("term2026"), Ok(()));
+        assert_eq!(validate_tag("list"), Ok(()));
+        assert_eq!(validate_tag(""), Err(NameError::Empty));
+        assert_eq!(validate_tag("-x"), Err(NameError::InvalidStart('-')));
+        assert_eq!(validate_tag("a b"), Err(NameError::InvalidChar(' ')));
+        assert_eq!(
+            validate_tag("Foo"),
+            Err(NameError::Uppercase {
+                suggestion: "foo".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn uppercase_reserved_word_is_reserved_for_names_only() {
+        assert_eq!(
+            validate("LIST"),
+            Err(NameError::Reserved("list".to_string()))
+        );
+        assert_eq!(
+            validate_tag("LIST"),
+            Err(NameError::Uppercase {
+                suggestion: "list".to_string()
+            })
+        );
     }
 }

@@ -1,7 +1,7 @@
 # bash completion for hop. Uses only compgen/COMP_* (works in bash 3.2).
 _hop_complete() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
-  local subcmds="add rm list path go init help"
+  local subcmds="add rm list path go tag untag archive unarchive init help"
   COMPREPLY=()
 
   if [ "$COMP_CWORD" -eq 1 ]; then
@@ -13,19 +13,19 @@ _hop_complete() {
     -*)
       case "${COMP_WORDS[1]}" in
         add)  COMPREPLY=( $(compgen -W "--force --keep-symlinks" -- "$cur") ) ;;
-        list) COMPREPLY=( $(compgen -W "--all --names" -- "$cur") ) ;;
+        list) COMPREPLY=( $(compgen -W "--all --names --json --tag" -- "$cur") ) ;;
       esac
       return 0
       ;;
   esac
 
   case "${COMP_WORDS[1]}" in
-    go|path)
+    go|path|archive)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "$(command hop list --names 2>/dev/null)" -- "$cur") )
       fi
       ;;
-    rm)
+    rm|tag|untag|unarchive)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "$(command hop list --all --names 2>/dev/null)" -- "$cur") )
       fi

@@ -5,7 +5,7 @@ _hop() {
   if [[ "$words[CURRENT]" == -* ]]; then
     case "$words[2]" in
       add)  compadd -- --force --keep-symlinks ;;
-      list) compadd -- --all --names ;;
+      list) compadd -- --all --names --json --tag ;;
     esac
     return
   fi
@@ -17,6 +17,10 @@ _hop() {
       'list:List bookmarks'
       'path:Print the directory of a bookmark'
       'go:Jump to a bookmark'
+      'tag:Add tags to a bookmark'
+      'untag:Remove tags from a bookmark'
+      'archive:Hide a bookmark from list'
+      'unarchive:Make an archived bookmark active'
       'init:Print shell integration'
     )
     names=(${(f)"$(command hop list --names 2>/dev/null)"})
@@ -26,13 +30,13 @@ _hop() {
   fi
 
   case "$words[2]" in
-    go|path)
+    go|path|archive)
       if (( CURRENT == 3 )); then
         names=(${(f)"$(command hop list --names 2>/dev/null)"})
         compadd -a names
       fi
       ;;
-    rm)
+    rm|tag|untag|unarchive)
       if (( CURRENT == 3 )); then
         names=(${(f)"$(command hop list --all --names 2>/dev/null)"})
         compadd -a names
